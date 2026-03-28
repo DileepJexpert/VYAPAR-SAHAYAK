@@ -1,148 +1,127 @@
 import { useState, useEffect } from 'react';
-import { useSettings, useUpdateSettings } from '../hooks/useApi';
+import { LogOut, Download, Save } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
+import { useSettings } from '../hooks/useApi';
+import apiClient from '../api/client';
 import TopBar from '../components/TopBar';
-import { Save, LogOut, Download } from 'lucide-react';
 
 export default function SettingsPage() {
-  const { data: settings, isLoading } = useSettings();
-  const updateSettings = useUpdateSettings();
   const { logout } = useAuth();
+  const { data: settings, isLoading } = useSettings();
 
-  const [form, setForm] = useState({
-    business_name: '',
-    owner_name: '',
-    gstin: '',
-    address: '',
-    language: 'hinglish',
-    daily_summary_time: '21:00',
-    daily_summary_enabled: true,
-    auto_reply_enabled: true,
-    auto_reply_message: '',
-  });
+  const [businessName, setBusinessName] = useState('');
+  const [ownerName, setOwnerName] = useState('');
+  const [gstin, setGstin] = useState('');
+  const [address, setAddress] = useState('');
+  const [language, setLanguage] = useState('hi');
+  const [summaryTime, setSummaryTime] = useState('20:00');
+  const [autoReply, setAutoReply] = useState(true);
+  const [autoReplyMsg, setAutoReplyMsg] = useState('Dhanyavaad! Aapka message mil gaya hai.');
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     if (settings) {
-      setForm({
-        business_name: settings.business_name || '',
-        owner_name: settings.owner_name || '',
-        gstin: settings.gstin || '',
-        address: settings.address || '',
-        language: settings.language || 'hinglish',
-        daily_summary_time: settings.daily_summary_time || '21:00',
-        daily_summary_enabled: settings.daily_summary_enabled ?? true,
-        auto_reply_enabled: settings.auto_reply_enabled ?? true,
-        auto_reply_message: settings.auto_reply_message || '',
-      });
+      setBusinessName(settings.businessName || '');
+      setOwnerName(settings.phone || '');
+      setGstin(settings.gstNumber || '');
+      setAddress(settings.address || '');
     }
   }, [settings]);
 
-  const handleSave = () => {
-    updateSettings.mutate(form);
-  };
+  async function handleSave() {
+    setSaving(true);
+    try {
+      await apiClient.put('/api/v1/owner/settings', {
+        businessName, ownerName, gstNumber: gstin, address,
+        language, summaryTime, autoReply, autoReplyMessage: autoReplyMsg,
+      });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch {
+      /* handle error */
+    } finally {
+      setSaving(false);
+    }
+  }
 
   if (isLoading) {
     return (
-      <div>
+      <div className="min-h-screen bg-gray-50 pb-16">
         <TopBar title="Settings" />
-        <div className="p-4 space-y-3">
-          {[1, 2, 3, 4].map((i) => <div key={i} className="h-14 bg-gray-100 rounded-xl animate-pulse" />)}
-        </div>
+        <div className="flex items-center justify-center h-64 text-gray-400">Loading...</div>
       </div>
     );
   }
 
-  const Field = ({ label, value, onChange, type = 'text' }: any) => (
-    <div>
-      <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
-      <input
-        type={type}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full h-12 px-4 rounded-xl border border-gray-300 focus:ring-2 focus:ring-primary-500 focus:outline-none"
-      />
-    </div>
-  );
-
   return (
-    <div>
+    <div className="min-h-screen bg-gray-50 pb-16">
       <TopBar title="Settings" />
-      <div className="p-4 space-y-4 pb-24">
-        <Field label="Business Name" value={form.business_name} onChange={(v: string) => setForm({ ...form, business_name: v })} />
-        <Field label="Owner Name" value={form.owner_name} onChange={(v: string) => setForm({ ...form, owner_name: v })} />
-        <Field label="GSTIN" value={form.gstin} onChange={(v: string) => setForm({ ...form, gstin: v })} />
-        <Field label="Address" value={form.address} onChange={(v: string) => setForm({ ...form, address: v })} />
+      <main className="px-4 py-4 space-y-4 max-w-2xl mx-auto">
+        <div className="bg-white rounded-xl p-4 shadow-sm space-y-4">
+          <Field label="Business Name" value={businessName} onChange={setBusinessName} />
+          <Field label="Owner Name" value={ownerName} onChange={setOwnerName} />
+          <Field label="GSTIN" value={gstin} onChange={setGstin} placeholder="22AAAAA0000A1Z5" />
+          <Field label="Address" value={address} onChange={setAddress} />
 
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Language</label>
-          <select
-            value={form.language}
-            onChange={(e) => setForm({ ...form, language: e.target.value })}
-            className="w-full h-12 px-4 rounded-xl border border-gray-300"
-          >
-            <option value="hindi">Hindi</option>
-            <option value="english">English</option>
-            <option value="hinglish">Hinglish</option>
-          </select>
-        </div>
-
-        <Field label="Daily Summary Time" value={form.daily_summary_time} onChange={(v: string) => setForm({ ...form, daily_summary_time: v })} type="time" />
-
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-medium text-gray-700">Daily Summary</span>
-          <button
-            onClick={() => setForm({ ...form, daily_summary_enabled: !form.daily_summary_enabled })}
-            className={`w-12 h-6 rounded-full transition-colors ${form.daily_summary_enabled ? 'bg-primary-600' : 'bg-gray-300'}`}
-          >
-            <div className={`w-5 h-5 bg-white rounded-full shadow transform transition-transform ${form.daily_summary_enabled ? 'translate-x-6' : 'translate-x-0.5'}`} />
-          </button>
-        </div>
-
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-medium text-gray-700">Auto Reply</span>
-          <button
-            onClick={() => setForm({ ...form, auto_reply_enabled: !form.auto_reply_enabled })}
-            className={`w-12 h-6 rounded-full transition-colors ${form.auto_reply_enabled ? 'bg-primary-600' : 'bg-gray-300'}`}
-          >
-            <div className={`w-5 h-5 bg-white rounded-full shadow transform transition-transform ${form.auto_reply_enabled ? 'translate-x-6' : 'translate-x-0.5'}`} />
-          </button>
-        </div>
-
-        {form.auto_reply_enabled && (
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Auto Reply Message</label>
-            <textarea
-              value={form.auto_reply_message}
-              onChange={(e) => setForm({ ...form, auto_reply_message: e.target.value })}
-              rows={3}
-              className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-primary-500 focus:outline-none"
-            />
+            <label className="block text-sm font-medium text-gray-700 mb-1">Language</label>
+            <select value={language} onChange={(e) => setLanguage(e.target.value)}
+              className="w-full h-12 rounded-lg border px-3 text-sm bg-white">
+              <option value="hi">Hindi</option>
+              <option value="en">English</option>
+              <option value="hinglish">Hinglish</option>
+            </select>
           </div>
-        )}
 
-        <div className="text-sm text-gray-500">
-          Plan: <span className="font-semibold capitalize">{settings?.subscription_plan}</span>
+          <Field label="Daily Summary Time" value={summaryTime} onChange={setSummaryTime} type="time" />
+
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium text-gray-700">Auto-reply on WhatsApp</span>
+            <button onClick={() => setAutoReply(!autoReply)}
+              className={`w-12 h-7 rounded-full relative transition-colors ${autoReply ? 'bg-primary-600' : 'bg-gray-300'}`}>
+              <span className={`absolute top-0.5 w-6 h-6 bg-white rounded-full shadow transition-transform ${
+                autoReply ? 'left-[22px]' : 'left-0.5'
+              }`} />
+            </button>
+          </div>
+
+          {autoReply && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Auto-reply Message</label>
+              <textarea value={autoReplyMsg} onChange={(e) => setAutoReplyMsg(e.target.value)}
+                className="w-full rounded-lg border px-3 py-2 text-sm" rows={2} />
+            </div>
+          )}
         </div>
 
-        <button
-          onClick={handleSave}
-          disabled={updateSettings.isPending}
-          className="w-full h-12 bg-primary-600 text-white rounded-xl font-semibold flex items-center justify-center gap-2 disabled:opacity-50"
-        >
-          <Save size={18} /> {updateSettings.isPending ? 'Saving...' : 'Save Settings'}
+        <button onClick={handleSave} disabled={saving}
+          className="w-full h-12 rounded-lg bg-primary-600 text-white font-semibold flex items-center justify-center gap-2 disabled:opacity-50">
+          <Save size={18} /> {saved ? 'Saved!' : saving ? 'Saving...' : 'Save Settings'}
         </button>
 
-        <a href="/api/v1/owner/export?format=csv" className="w-full h-12 bg-gray-100 text-gray-700 rounded-xl font-medium flex items-center justify-center gap-2">
-          <Download size={18} /> Export All Data
+        <a href="/api/v1/owner/export?format=csv" download
+          className="w-full h-12 rounded-lg bg-gray-100 text-gray-700 font-medium flex items-center justify-center gap-2">
+          <Download size={18} /> Export Data
         </a>
 
-        <button
-          onClick={logout}
-          className="w-full h-12 bg-red-50 text-red-600 rounded-xl font-semibold flex items-center justify-center gap-2"
-        >
+        <button onClick={logout}
+          className="w-full h-12 rounded-lg bg-red-50 text-red-600 font-semibold flex items-center justify-center gap-2">
           <LogOut size={18} /> Logout
         </button>
-      </div>
+      </main>
+    </div>
+  );
+}
+
+function Field({ label, value, onChange, placeholder, type = 'text' }: {
+  label: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: string;
+}) {
+  return (
+    <div>
+      <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
+      <input type={type} value={value} onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder} className="w-full h-12 rounded-lg border px-3 text-sm" />
     </div>
   );
 }

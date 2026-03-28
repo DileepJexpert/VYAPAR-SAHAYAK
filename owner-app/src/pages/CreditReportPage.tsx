@@ -1,80 +1,112 @@
-import { useNavigate } from 'react-router-dom';
-import { useCreditReport } from '../hooks/useApi';
-import TopBar from '../components/TopBar';
-import BalanceBadge from '../components/BalanceBadge';
-import EmptyState from '../components/EmptyState';
-import { formatAmount } from '../utils/formatters';
 import { Bell } from 'lucide-react';
+import { useCreditReport } from '../hooks/useApi';
+import { formatAmount } from '../utils/formatters';
+import TopBar from '../components/TopBar';
+import EmptyState from '../components/EmptyState';
 
 export default function CreditReportPage() {
-  const navigate = useNavigate();
   const { data, isLoading } = useCreditReport();
 
   if (isLoading) {
     return (
-      <div>
+      <div className="min-h-screen bg-gray-50">
         <TopBar title="Udhar Report" showBack />
-        <div className="p-4 space-y-3">
-          {[1, 2, 3].map((i) => <div key={i} className="h-16 bg-gray-100 rounded-xl animate-pulse" />)}
-        </div>
+        <div className="flex items-center justify-center h-64 text-gray-400">Loading...</div>
       </div>
     );
   }
 
-  return (
-    <div>
-      <TopBar title="Udhar Report" showBack />
-      <div className="p-4 space-y-4">
-        {/* Customers who owe */}
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="font-semibold text-red-700">🔴 Jo humein dena hai</h3>
-            <span className="text-sm font-bold text-red-600">{formatAmount(data?.total_receivable ?? 0)}</span>
-          </div>
-          {data?.customers_who_owe?.length ? (
-            <div className="space-y-2">
-              {data.customers_who_owe.map((c: any) => (
-                <div
-                  key={c.contact_id}
-                  onClick={() => navigate(`/contacts/${c.contact_id}`)}
-                  className="flex items-center justify-between bg-white p-3 rounded-xl shadow-sm cursor-pointer"
-                >
-                  <div>
-                    <p className="font-medium text-gray-900">{c.name}</p>
-                    {c.phone && <p className="text-xs text-gray-500">{c.phone}</p>}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-red-600 font-semibold">{formatAmount(c.balance)}</span>
-                    <Bell size={16} className="text-gray-400" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : <EmptyState title="Kisi ka udhar nahi" description="" />}
-        </div>
-
-        {/* Suppliers we owe */}
-        {data?.suppliers_we_owe?.length > 0 && (
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="font-semibold text-blue-700">🔵 Jo humein dena hai</h3>
-              <span className="text-sm font-bold text-blue-600">{formatAmount(data.total_payable)}</span>
-            </div>
-            <div className="space-y-2">
-              {data.suppliers_we_owe.map((c: any) => (
-                <div
-                  key={c.contact_id}
-                  onClick={() => navigate(`/contacts/${c.contact_id}`)}
-                  className="flex items-center justify-between bg-white p-3 rounded-xl shadow-sm cursor-pointer"
-                >
-                  <p className="font-medium text-gray-900">{c.name}</p>
-                  <span className="text-blue-600 font-semibold">{formatAmount(Math.abs(c.balance))}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+  if (!data) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <TopBar title="Udhar Report" showBack />
+        <EmptyState title="No data" description="Credit report unavailable" />
       </div>
+    );
+  }
+
+  const oweUs = data.entries.filter((e) => e.creditAmount > 0);
+  const weOwe = data.entries.filter((e) => e.creditAmount < 0);
+  const totalOweUs = oweUs.reduce((s, e) => s + e.creditAmount, 0);
+  const totalWeOwe = Math.abs(weOwe.reduce((s, e) => s + e.creditAmount, 0));
+
+  function sendReminder(phone?: string, name?: string) {
+    if (phone) {
+      const msg = encodeURIComponent(`Namaste ${name}, aapka payment pending hai. Kripya jaldi se jaldi payment karein.`);
+      window.open(`https://wa.me/${phone.replace(/\D/g, '')}?text=${msg}`);
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50 pb-20">
+      <TopBar title="Udhar Report" showBack />
+      <main className="px-4 py-4 space-y-6 max-w-2xl mx-auto">
+        {/* Section 1: They owe us */}
+        <section>
+          <div className="flex justify-between items-center mb-3">
+            <h2 className="font-semibold text-red-700">Jo humein dena hai</h2>
+            <span className="text-sm font-bold text-red-600">{formatAmount(totalOweUs)}</span>
+          </div>
+          {oweUs.length === 0 ? (
+            <p className="text-sm text-gray-400 text-center py-4">Koi pending nahi</p>
+          ) : (
+            <div className="space-y-2">
+              {oweUs.map((e) => (
+                <div key={e.contactId} className="bg-white rounded-lg p-3 shadow-sm flex items-center gap-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-sm truncate">{e.contactName}</p>
+                    <p className="text-xs text-gray-500">{e.daysPending} din se pending</p>
+                  </div>
+                  <span className="text-sm font-semibold text-red-600 flex-shrink-0">
+                    {formatAmount(e.creditAmount)}
+                  </span>
+                  <button onClick={() => sendReminder(e.phone, e.contactName)}
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center text-amber-600 bg-amber-50 rounded-lg">
+                    <Bell size={18} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Section 2: We owe them */}
+        <section>
+          <div className="flex justify-between items-center mb-3">
+            <h2 className="font-semibold text-blue-700">Jo humne dena hai</h2>
+            <span className="text-sm font-bold text-blue-600">{formatAmount(totalWeOwe)}</span>
+          </div>
+          {weOwe.length === 0 ? (
+            <p className="text-sm text-gray-400 text-center py-4">Koi pending nahi</p>
+          ) : (
+            <div className="space-y-2">
+              {weOwe.map((e) => (
+                <div key={e.contactId} className="bg-white rounded-lg p-3 shadow-sm flex items-center gap-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-sm truncate">{e.contactName}</p>
+                    <p className="text-xs text-gray-500">{e.daysPending} din se pending</p>
+                  </div>
+                  <span className="text-sm font-semibold text-blue-600 flex-shrink-0">
+                    {formatAmount(Math.abs(e.creditAmount))}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </main>
+
+      {/* Sabko Reminder */}
+      {oweUs.length > 0 && (
+        <div className="fixed bottom-0 inset-x-0 p-4 bg-white border-t z-40">
+          <button
+            onClick={() => oweUs.forEach((e) => sendReminder(e.phone, e.contactName))}
+            className="w-full h-12 rounded-lg bg-amber-500 text-white font-semibold flex items-center justify-center gap-2"
+          >
+            <Bell size={18} /> Sabko Reminder Bhejo
+          </button>
+        </div>
+      )}
     </div>
   );
 }

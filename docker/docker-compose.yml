@@ -1,0 +1,103 @@
+version: "3.8"
+
+services:
+  backend:
+    build:
+      context: ../backend
+      dockerfile: ../docker/Dockerfile.backend
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://vyapar:vyapar123@postgres:5432/vyapar_db
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+    env_file:
+      - ../backend/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ../backend
+      dockerfile: ../docker/Dockerfile.worker
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://vyapar:vyapar123@postgres:5432/vyapar_db
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+    env_file:
+      - ../backend/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  beat:
+    build:
+      context: ../backend
+      dockerfile: ../docker/Dockerfile.worker
+    command: celery -A src.workers.celery_app beat --loglevel=info
+    env_file:
+      - ../backend/.env
+    depends_on:
+      - redis
+
+  admin-dashboard:
+    build:
+      context: ../admin-dashboard
+      dockerfile: ../docker/Dockerfile.admin
+    ports:
+      - "5173:80"
+
+  owner-app:
+    build:
+      context: ../owner-app
+      dockerfile: ../docker/Dockerfile.owner
+    ports:
+      - "5174:80"
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf
+    depends_on:
+      - backend
+      - admin-dashboard
+      - owner-app
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: vyapar
+      POSTGRES_PASSWORD: vyapar123
+      POSTGRES_DB: vyapar_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vyapar -d vyapar_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+  redis_data:
